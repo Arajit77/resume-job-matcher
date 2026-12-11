@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Resume Job Matcher</title>
+
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 30px 16px;
+        font-family: Arial, sans-serif;
+        background: #f3f5fb;
+        color: #20243a;
+      }
+
+      .container {
+        max-width: 800px;
+        margin: auto;
+      }
+
+      header {
+        text-align: center;
+        margin-bottom: 28px;
+      }
+
+      header h1 {
+        color: #4338ca;
+        margin-bottom: 10px;
+      }
+
+      header p {
+        color: #62677a;
+        line-height: 1.6;
+      }
+
+      .card {
+        background: white;
+        padding: 24px;
+        margin-bottom: 20px;
+        border-radius: 14px;
+        box-shadow: 0 5px 20px rgba(0, 0, 0, 0.06);
+      }
+
+      label {
+        display: block;
+        font-weight: bold;
+        margin-bottom: 10px;
+      }
+
+      input[type="file"],
+      textarea {
+        width: 100%;
+        padding: 12px;
+        border: 1px solid #d5d8e4;
+        border-radius: 8px;
+        margin-bottom: 22px;
+        font: inherit;
+      }
+
+      textarea {
+        min-height: 180px;
+        resize: vertical;
+      }
+
+      button {
+        width: 100%;
+        border: none;
+        border-radius: 8px;
+        padding: 14px;
+        background: #4338ca;
+        color: white;
+        font-size: 16px;
+        font-weight: bold;
+        cursor: pointer;
+      }
+
+      button:disabled {
+        opacity: 0.6;
+        cursor: wait;
+      }
+
+      #status {
+        margin-top: 16px;
+        line-height: 1.5;
+      }
+
+      .score {
+        font-size: 42px;
+        font-weight: bold;
+        margin: 12px 0;
+      }
+
+      .tag {
+        display: inline-block;
+        background: #e8eaff;
+        color: #3730a3;
+        padding: 7px 10px;
+        margin: 4px;
+        border-radius: 20px;
+        font-size: 14px;
+      }
+
+      .keyword-list {
+        line-height: 2.2;
+      }
+
+      .hidden {
+        display: none;
+      }
+
+      footer {
+        text-align: center;
+        color: #777;
+        font-size: 13px;
+        margin-top: 24px;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="container">
+      <header>
+        <h1>Resume Job Matcher</h1>
+        <p>
+          Compare your resume with a job description and discover matching and
+          missing keywords.
+        </p>
+      </header>
+
+      <section class="card">
+        <form id="analyzeForm">
+          <label for="resume">Upload your resume (PDF)</label>
+          <input
+            type="file"
+            id="resume"
+            name="resume"
+            accept=".pdf,application/pdf"
+            required
+          />
+
+          <label for="job_description">Paste the job description</label>
+          <textarea
+            id="job_description"
+            name="job_description"
+            placeholder="Paste the full job description here..."
+            required
+          ></textarea>
+
+          <button type="submit" id="analyzeButton">Analyze Resume</button>
+
+          <p id="status" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <section id="results" class="hidden">
+        <div class="card">
+          <h2>Match Results</h2>
+          <div id="score" class="score">0%</div>
+          <h3 id="verdict"></h3>
+          <p id="advice"></p>
+          <p style="color: #777; font-size: 13px">
+            This is a text-similarity estimate, not a guarantee of job
+            suitability or ATS performance.
+          </p>
+        </div>
+
+        <div class="card">
+          <h2>Matched Keywords</h2>
+          <div id="matched" class="keyword-list"></div>
+        </div>
+
+        <div class="card">
+          <h2>Missing Keywords</h2>
+          <div id="missing" class="keyword-list"></div>
+          <p style="color: #777; font-size: 13px">
+            Add a keyword only if it accurately reflects your skills and
+            experience.
+          </p>
+        </div>
+      </section>
+
+      <footer>Resume Job Matcher · Flask and Python</footer>
+    </div>
+
+    <script>
+      const form = document.getElementById("analyzeForm");
+      const button = document.getElementById("analyzeButton");
+      const statusMessage = document.getElementById("status");
+      const results = document.getElementById("results");
+
+      function showKeywords(elementId, keywords) {
+        const container = document.getElementById(elementId);
+        container.replaceChildren();
+
+        if (!keywords || keywords.length === 0) {
+          container.textContent = "No keywords found.";
+          return;
+        }
+
+        keywords.forEach((keyword) => {
+          const tag = document.createElement("span");
+          tag.className = "tag";
+          tag.textContent = keyword;
+          container.appendChild(tag);
+        });
+      }
+
+      form.addEventListener("submit", async function (event) {
+        event.preventDefault();
+
+        results.classList.add("hidden");
+        statusMessage.textContent = "Analyzing your resume...";
+        button.disabled = true;
+        button.textContent = "Please wait...";
+
+        try {
+          const formData = new FormData(form);
+
+          const response = await fetch("/analyze", {
+            method: "POST",
+            body: formData,
+          });
+
+          const data = await response.json();
+
+          if (!response.ok) {
+            throw new Error(data.error || "Analysis failed.");
+          }
+
+          document.getElementById("score").textContent = data.score + "%";
+
+          document.getElementById("score").style.color =
+            data.color || "#4338ca";
+
+          document.getElementById("verdict").textContent =
+            data.label || "Result";
+
+          document.getElementById("advice").textContent = data.advice || "";
+
+          showKeywords("matched", data.matched);
+          showKeywords("missing", data.missing);
+
+          results.classList.remove("hidden");
+          statusMessage.textContent = "Analysis complete.";
+
+          results.scrollIntoView({ behavior: "smooth" });
+        } catch (error) {
+          statusMessage.textContent = error.message;
+        } finally {
+          button.disabled = false;
+          button.textContent = "Analyze Resume";
+        }
+      });
+    </script>
+  </body>
+</html>
